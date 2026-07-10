@@ -1,0 +1,265 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+  schemas   = ["dopaming"]
+}
+
+enum SpoilerLevel {
+  none
+  mild
+  strong
+
+  @@schema("dopaming")
+}
+
+enum TagType {
+  situation
+  dopamine
+
+  @@schema("dopaming")
+}
+
+enum ReactionType {
+  boredom_escaped
+  dopamine_hit
+  not_for_me
+  watched
+
+  @@schema("dopaming")
+}
+
+enum ReportTargetType {
+  recommendation
+  comment
+
+  @@schema("dopaming")
+}
+
+enum ReportReason {
+  spoiler
+  fake_recommendation
+  ad
+  abuse
+  illegal_link
+  etc
+
+  @@schema("dopaming")
+}
+
+enum ModerationActionType {
+  warning
+  temporary_restriction
+  permanent_ban
+
+  @@schema("dopaming")
+}
+
+model User {
+  id              String             @id @default(uuid())
+  username        String?            @unique
+  passwordHash    String?            @map("password_hash")
+  nickname        String             @default("도파머")
+  profileImageUrl String?            @map("profile_image_url")
+  isBanned        Boolean            @default(false) @map("is_banned")
+  banReason       String?            @map("ban_reason")
+  createdAt       DateTime           @default(now()) @map("created_at")
+  updatedAt       DateTime           @updatedAt @map("updated_at")
+  preferences     UserPreference?
+  recommendations Recommendation[]
+  reactions       Reaction[]
+  comments        Comment[]
+  saves           Save[]
+  reports         Report[]           @relation("ReporterReports")
+  moderationActions ModerationAction[]
+  refreshTokens   RefreshToken[]
+  blockedUsers    UserBlock[]        @relation("UserBlocksCreated")
+  blockedBy       UserBlock[]        @relation("UserBlocksReceived")
+
+  @@map("users")
+  @@schema("dopaming")
+}
+
+model UserPreference {
+  userId                String   @id @map("user_id")
+  preferredPlatforms    String[] @default([]) @map("preferred_platforms")
+  preferredSituations   String[] @default([]) @map("preferred_situations")
+  preferredDopamineTags String[] @default([]) @map("preferred_dopamine_tags")
+  onboardingCompleted   Boolean  @default(false) @map("onboarding_completed")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_preferences")
+  @@schema("dopaming")
+}
+
+model Recommendation {
+  id                String              @id @default(uuid())
+  userId            String              @map("user_id")
+  title             String
+  url               String
+  platform          String
+  shortReason       String              @map("short_reason")
+  spoilerLevel      SpoilerLevel        @default(none) @map("spoiler_level")
+  estimatedDuration String?             @map("estimated_duration")
+  sourceClickCount  Int                 @default(0) @map("source_click_count")
+  viewCount         Int                 @default(0) @map("view_count")
+  isHidden          Boolean             @default(false) @map("is_hidden")
+  createdAt         DateTime            @default(now()) @map("created_at")
+  updatedAt         DateTime            @updatedAt @map("updated_at")
+  user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tags              RecommendationTag[]
+  reactions         Reaction[]
+  anonymousReactions AnonymousReaction[]
+  comments          Comment[]
+  saves             Save[]
+
+  @@index([userId])
+  @@index([createdAt])
+  @@index([platform])
+  @@index([sourceClickCount])
+  @@index([viewCount])
+  @@map("recommendations")
+  @@schema("dopaming")
+}
+
+model RecommendationTag {
+  id               String         @id @default(uuid())
+  recommendationId String         @map("recommendation_id")
+  tagType          TagType        @map("tag_type")
+  tagValue         String         @map("tag_value")
+  recommendation   Recommendation @relation(fields: [recommendationId], references: [id], onDelete: Cascade)
+
+  @@unique([recommendationId, tagType, tagValue])
+  @@index([tagType, tagValue])
+  @@map("recommendation_tags")
+  @@schema("dopaming")
+}
+
+model Reaction {
+  id               String         @id @default(uuid())
+  userId           String         @map("user_id")
+  recommendationId String         @map("recommendation_id")
+  type             ReactionType
+  createdAt        DateTime       @default(now()) @map("created_at")
+  user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recommendation   Recommendation @relation(fields: [recommendationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, recommendationId, type])
+  @@index([recommendationId, type])
+  @@map("reactions")
+  @@schema("dopaming")
+}
+
+model AnonymousReaction {
+  id               String         @id @default(uuid())
+  anonymousId      String         @map("anonymous_id")
+  recommendationId String         @map("recommendation_id")
+  type             ReactionType
+  createdAt        DateTime       @default(now()) @map("created_at")
+  recommendation   Recommendation @relation(fields: [recommendationId], references: [id], onDelete: Cascade)
+
+  @@unique([anonymousId, recommendationId, type])
+  @@index([recommendationId, type])
+  @@map("anonymous_reactions")
+  @@schema("dopaming")
+}
+
+model Comment {
+  id               String         @id @default(uuid())
+  userId           String         @map("user_id")
+  recommendationId String         @map("recommendation_id")
+  body             String
+  spoilerLevel     SpoilerLevel   @default(none) @map("spoiler_level")
+  isHidden         Boolean        @default(false) @map("is_hidden")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+  user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recommendation   Recommendation @relation(fields: [recommendationId], references: [id], onDelete: Cascade)
+
+  @@index([recommendationId, createdAt])
+  @@index([userId])
+  @@map("comments")
+  @@schema("dopaming")
+}
+
+model Save {
+  id               String         @id @default(uuid())
+  userId           String         @map("user_id")
+  recommendationId String         @map("recommendation_id")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recommendation   Recommendation @relation(fields: [recommendationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, recommendationId])
+  @@index([recommendationId])
+  @@map("saves")
+  @@schema("dopaming")
+}
+
+model Report {
+  id             String           @id @default(uuid())
+  reporterUserId String           @map("reporter_user_id")
+  targetType     ReportTargetType @map("target_type")
+  targetId       String           @map("target_id")
+  reason         ReportReason
+  detail         String?
+  createdAt      DateTime         @default(now()) @map("created_at")
+  reporter       User             @relation("ReporterReports", fields: [reporterUserId], references: [id], onDelete: Cascade)
+
+  @@index([targetType, targetId])
+  @@index([reporterUserId])
+  @@map("reports")
+  @@schema("dopaming")
+}
+
+model UserBlock {
+  id            String   @id @default(uuid())
+  blockerUserId String   @map("blocker_user_id")
+  blockedUserId String   @map("blocked_user_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+  blocker       User     @relation("UserBlocksCreated", fields: [blockerUserId], references: [id], onDelete: Cascade)
+  blocked       User     @relation("UserBlocksReceived", fields: [blockedUserId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerUserId, blockedUserId])
+  @@index([blockerUserId])
+  @@index([blockedUserId])
+  @@map("user_blocks")
+  @@schema("dopaming")
+}
+
+model ModerationAction {
+  id         String               @id @default(uuid())
+  userId     String               @map("user_id")
+  actionType ModerationActionType @map("action_type")
+  reason     String
+  createdAt  DateTime             @default(now()) @map("created_at")
+  user       User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("moderation_actions")
+  @@schema("dopaming")
+}
+
+model RefreshToken {
+  id                String    @id @default(uuid())
+  userId            String    @map("user_id")
+  tokenHash         String    @unique @map("token_hash")
+  familyId          String    @map("family_id")
+  expiresAt         DateTime  @map("expires_at")
+  revokedAt         DateTime? @map("revoked_at")
+  userAgent         String?   @map("user_agent")
+  ipAddress         String?   @map("ip_address")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_tokens")
+  @@schema("dopaming")
+}
