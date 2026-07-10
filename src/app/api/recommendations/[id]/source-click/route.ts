@@ -1,9 +1,26 @@
 import { NextResponse } from "next/server";
 import { demoDetail } from "@/lib/demo-data";
+import { getAppOpenTarget, renderAppOpenFallbackPage } from "@/lib/deep-links";
 import { getPrisma } from "@/lib/db";
 
-export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
+function openSourceUrl(url: string, platform: string, userAgent: string) {
+  const appOpenTarget = getAppOpenTarget({ url, platform, userAgent });
+
+  if (!appOpenTarget) {
+    return NextResponse.redirect(url);
+  }
+
+  return new NextResponse(renderAppOpenFallbackPage(appOpenTarget), {
+    headers: {
+      "cache-control": "no-store, max-age=0",
+      "content-type": "text/html; charset=utf-8"
+    }
+  });
+}
+
+export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
+  const userAgent = request.headers.get("user-agent") ?? "";
   const prisma = getPrisma();
 
   if (!prisma) {
@@ -13,7 +30,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
     }
 
-    return NextResponse.redirect(item.url);
+    return openSourceUrl(item.url, item.platform, userAgent);
   }
 
   const recommendation = await prisma.recommendation.findFirst({
@@ -22,6 +39,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       isHidden: false
     },
     select: {
+      platform: true,
       url: true
     }
   });
@@ -42,5 +60,5 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     }
   });
 
-  return NextResponse.redirect(recommendation.url);
+  return openSourceUrl(recommendation.url, recommendation.platform, userAgent);
 }

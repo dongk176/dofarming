@@ -64,29 +64,20 @@ function HomeTopSection({ rankingItems }: { rankingItems: FeedItem[] }) {
 }
 
 export default async function HomePage() {
-  const [
-    popularItems,
-    mealItems,
-    sleepItems,
-    weekendItems,
-    timeSinkItems,
-    healingItems,
-    tearItems,
-    hiddenGemItems,
-    dopamineItems,
-    immersionItems
-  ] = await Promise.all([
-    getFeedItems({ sort: "popular", limit: 12 }),
-    getFeedItems({ sort: "popular", tag: "밥 먹을 때", limit: 12 }),
-    getFeedItems({ sort: "popular", tag: "자기 전", limit: 12 }),
-    getFeedItems({ sort: "popular", tag: "주말에 몰아보기", limit: 24 }),
-    getFeedItems({ sort: "popular", tag: "시간순삭", limit: 24 }),
-    getFeedItems({ sort: "popular", tag: "힐링됨", limit: 12 }),
-    getFeedItems({ sort: "popular", tag: "눈물 콧물 쏟아짐", limit: 12 }),
-    getFeedItems({ sort: "popular", tag: "숨겨진 띵작", limit: 12 }),
-    getFeedItems({ sort: "popular", tag: "도파민 터짐", limit: 12 }),
-    getFeedItems({ sort: "popular", tag: "몰입감", limit: 12 })
-  ]);
+  const allPopularItems = await getFeedItems({ sort: "popular", limit: 120 });
+  const popularItems = allPopularItems.slice(0, 12);
+  const byTag = (tag: string, limit = 12) =>
+    allPopularItems.filter((item) => [...item.situationTags, ...item.dopamineTags].includes(tag)).slice(0, limit);
+
+  const mealItems = byTag("밥 먹을 때");
+  const sleepItems = byTag("자기 전");
+  const weekendItems = byTag("주말에 몰아보기", 24);
+  const timeSinkItems = byTag("시간순삭", 24);
+  const healingItems = byTag("힐링됨");
+  const tearItems = byTag("눈물 콧물 쏟아짐");
+  const hiddenGemItems = byTag("숨겨진 띵작");
+  const dopamineItems = byTag("도파민 터짐");
+  const immersionItems = byTag("몰입감");
 
   const weekendTimeSinkItems = uniqueItems([
     ...weekendItems.filter((item) => item.dopamineTags.includes("시간순삭")),
